@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Draw your own solar system: sketch planets, fling them, and watch them orbit, crash and slingshot under real gravity. Includes the real Solar System, matching NASA JPL's ephemeris."
+    />
+    <meta name="theme-color" content="#060912" />
+    <!-- Nothing this page loads comes from anywhere but its own origin. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Perihelion · draw your own solar system</title>
+    <meta
+      name="claude:search"
+      content="A gravity sandbox: draw planets, stars and moons on a canvas, drag to set their speed and watch them orbit, collide, merge and slingshot under real Newtonian gravity with a 15th-order adaptive integrator. Includes the real Solar System from NASA JPL data, the figure-eight three-body orbit, the Pythagorean problem, a Jupiter gravity assist, Trojan asteroids, planet formation and Kepler's laws, with a live energy-conservation chart. Like an orbit simulator or N-body physics toy."
+    />
+    <script type="module" crossorigin src="./assets/index-BotZhLZp.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-f8gRCdIS.css">
+  </head>
+  <body>
+    <a class="skip" href="#panel">Skip to the controls</a>
+    <header class="top">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+          <ellipse
+            cx="20"
+            cy="20"
+            rx="17"
+            ry="9"
+            fill="none"
+            stroke="#9ad1ff"
+            stroke-width="1.6"
+            transform="rotate(-24 20 20)"
+          />
+          <circle cx="12.5" cy="22.6" r="4.6" fill="#ffd36b" />
+          <circle cx="34.4" cy="14.2" r="2.6" fill="#6fb6ff" />
+        </svg>
+        <div>
+          <h1>Perihelion</h1>
+          <p class="tagline">Draw a solar system. Real gravity does the rest.</p>
+        </div>
+      </div>
+      <div class="transport" role="group" aria-label="Time">
+        <button id="play" type="button" class="primary" aria-keyshortcuts="Space">Pause</button>
+        <button id="step" type="button" class="ghost" title="One step (.)" aria-keyshortcuts=".">Step</button>
+        <label class="speed"
+          ><span>Speed</span>
+          <select id="speed" aria-label="Simulation speed"></select>
+        </label>
+        <div class="clock" aria-live="off">
+          <span id="clock-main"></span>
+          <span id="clock-sub"></span>
+        </div>
+      </div>
+      <button id="help-open" type="button" class="ghost" aria-keyshortcuts="?">How it works</button>
+    </header>
+
+    <main class="layout">
+      <section class="stage" aria-label="Space">
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="scene" role="img" aria-label="The simulation" tabindex="0"></canvas>
+          <button
+            id="energy-chip"
+            type="button"
+            class="energy-chip"
+            title="Energy check: how far the simulation's total energy has moved. Open the physics panel."
+          >
+            <span class="chip-label">Energy error</span>
+            <strong id="energy-value">—</strong>
+          </button>
+          <p id="slow-note" class="slow-note" hidden>Running slower than asked: your device can’t keep up.</p>
+          <p id="sketch-hint" class="sketch-hint" hidden></p>
+          <div id="toasts" class="toasts" aria-live="polite"></div>
+          <div class="toolbar" role="toolbar" aria-label="Drawing tools">
+            <div class="tools" role="radiogroup" aria-label="Tool">
+              <button
+                type="button"
+                class="tool"
+                data-tool="select"
+                role="radio"
+                aria-checked="true"
+                title="Select, move and pan (S)"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M5 3 L15 11 L10.5 11.6 L13 16.5 L11 17.5 L8.6 12.6 L5 15.5 Z" />
+                </svg>
+                <span>Select</span>
+              </button>
+              <button
+                type="button"
+                class="tool"
+                data-tool="star"
+                role="radio"
+                aria-checked="false"
+                title="Draw a star (1)"
+              >
+                <i class="dot dot-star"></i><span>Star</span>
+              </button>
+              <button
+                type="button"
+                class="tool"
+                data-tool="planet"
+                role="radio"
+                aria-checked="false"
+                title="Draw a planet (2)"
+              >
+                <i class="dot dot-planet"></i><span>Planet</span>
+              </button>
+              <button
+                type="button"
+                class="tool"
+                data-tool="moon"
+                role="radio"
+                aria-checked="false"
+                title="Draw a moon (3)"
+              >
+                <i class="dot dot-moon"></i><span>Moon</span>
+              </button>
+              <button
+                type="button"
+                class="tool"
+                data-tool="probe"
+                role="radio"
+                aria-checked="false"
+                title="Launch a massless probe (4)"
+              >
+                <i class="dot dot-probe"></i><span>Probe</span>
+              </button>
+            </div>
+            <label class="toggle" title="Set the speed for a circular orbit (C)"
+              ><input id="circular" type="checkbox" /> Circular orbit</label
+            >
+            <span class="sep" aria-hidden="true"></span>
+            <button id="undo" type="button" class="ghost small" title="Undo (Ctrl+Z)" disabled>Undo</button>
+            <label class="toggle" title="Trails (T)"><input id="trails" type="checkbox" checked /> Trails</label>
+            <label class="frame"
+              ><span class="visually-hidden">View frame</span>
+              <select id="frame" aria-label="View frame">
+                <option value="inertial">Centre of mass</option>
+                <option value="follow">Follow selected</option>
+                <option value="rotating">Rotate with selected</option>
+              </select>
+            </label>
+            <button id="fit" type="button" class="ghost small" title="Fit everything in view (0)">Fit</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel" id="panel" aria-label="Controls">
+        <div class="tabs" role="tablist" aria-label="Panels">
+          <button type="button" role="tab" id="tab-btn-scene" aria-controls="tab-scene" aria-selected="true">
+            Scenes
+          </button>
+          <button type="button" role="tab" id="tab-btn-body" aria-controls="tab-body" aria-selected="false">
+            Body
+          </button>
+          <button type="button" role="tab" id="tab-btn-physics" aria-controls="tab-physics" aria-selected="false">
+            Physics
+          </button>
+        </div>
+
+        <section id="tab-scene" role="tabpanel" aria-labelledby="tab-btn-scene" class="tab">
+          <div id="scene-list" class="scene-list"></div>
+          <article class="about">
+            <h2 id="scene-title"></h2>
+            <div id="scene-about"></div>
+            <p id="scene-sizes" class="note"></p>
+            <details>
+              <summary>Where the numbers come from</summary>
+              <ul id="scene-sources"></ul>
+            </details>
+          </article>
+          <div class="row buttons">
+            <button id="reset" type="button" class="ghost" title="Start the scene again (R)">Restart scene</button>
+            <button id="save-system" type="button" class="ghost">Save system</button>
+            <button id="load-system" type="button" class="ghost">Open system</button>
+            <button id="save-picture" type="button" class="ghost">Save picture</button>
+          </div>
+          <input id="load-file" type="file" accept="application/json,.json" hidden />
+        </section>
+
+        <section id="tab-body" role="tabpanel" aria-labelledby="tab-btn-body" class="tab" hidden>
+          <p id="body-empty" class="note">
+            Select a body to see its orbit and change it. Tap one in space, or pick it here.
+          </p>
+          <div id="body-editor" hidden>
+            <label class="field"
+              ><span>Name</span><input id="body-name" type="text" maxlength="40" autocomplete="off"
+            /></label>
+            <dl id="body-facts" class="facts"></dl>
+            <label class="field"
+              ><span>Mass <output id="body-mass-out"></output></span>
+              <input id="body-mass" type="range" min="-7" max="2" step="0.01" />
+            </label>
+            <div class="row presets" role="group" aria-label="Mass presets">
+              <button type="button" class="ghost small" data-mass="earth">Earth</button>
+              <button type="button" class="ghost small" data-mass="jupiter">Jupiter</button>
+              <button type="button" class="ghost small" data-mass="sun">Sun</button>
+              <button type="button" class="ghost small" data-mass="zero">Massless</button>
+            </div>
+            <label class="field"
+              ><span>Radius <output id="body-radius-out"></output></span>
+              <input id="body-radius" type="range" min="-6" max="-0.5" step="0.01" />
+            </label>
+            <div class="row buttons">
+              <button id="body-follow" type="button" class="ghost">Follow</button>
+              <button id="body-circular" type="button" class="ghost">Make orbit circular</button>
+              <button id="body-delete" type="button" class="ghost danger">Delete</button>
+            </div>
+            <p class="note">
+              While paused, drag a body to move it, or drag the tip of its arrow to change its velocity.
+            </p>
+          </div>
+          <h3 class="subhead">All bodies</h3>
+          <ul id="body-list" class="body-list"></ul>
+        </section>
+
+        <section id="tab-physics" role="tabpanel" aria-labelledby="tab-btn-physics" class="tab" hidden>
+          <figure class="chart">
+            <canvas id="energy-chart" role="img" aria-label="Energy error over time"></canvas>
+            <figcaption>
+              Energy error, |ΔE/E|, over time. Gravity conserves energy exactly, so anything above round-off (10⁻¹⁶) is
+              the integrator’s error.
+            </figcaption>
+          </figure>
+          <dl id="physics-facts" class="facts"></dl>
+          <label class="field"
+            ><span>Integrator</span>
+            <select id="integrator"></select>
+          </label>
+          <label class="field" id="dt-field" hidden
+            ><span>Fixed step (days)</span>
+            <input id="dt" type="number" min="0.0001" step="any" />
+          </label>
+          <label class="field"
+            ><span>When bodies touch</span>
+            <select id="collisions">
+              <option value="merge">They merge</option>
+              <option value="bounce">They bounce</option>
+              <option value="none">They pass through</option>
+            </select>
+          </label>
+          <label class="field" id="restitution-field" hidden
+            ><span>Bounciness <output id="restitution-out"></output></span>
+            <input id="restitution" type="range" min="0" max="1" step="0.05" value="1" />
+          </label>
+          <label class="field"
+            ><span>Softening <output id="softening-out"></output></span>
+            <select id="softening">
+              <option value="0">None (exact Newtonian gravity)</option>
+              <option value="0.001">0.001 au</option>
+              <option value="0.01">0.01 au</option>
+              <option value="0.05">0.05 au</option>
+              <option value="0.2">0.2 au</option>
+            </select>
+          </label>
+          <label class="toggle field"
+            ><input id="relativity" type="checkbox" /> General relativity (around the heaviest body)</label
+          >
+          <details class="explain">
+            <summary>What these mean</summary>
+            <p>
+              <strong>IAS15</strong> takes steps of whatever length keeps its error below round-off: long steps far from
+              everything, tiny ones in a close pass. The other three take fixed steps, for comparison: watch the chart.
+            </p>
+            <p>
+              <strong>Softening</strong> blunts gravity at short range, as if each body were a fuzzy cloud. It keeps
+              close passes tame at the cost of being less true.
+            </p>
+            <p>
+              <strong>Relativity</strong> adds Einstein’s first correction to the heaviest body’s pull. It makes orbits
+              close to a star turn slowly: 43 arcseconds a century for Mercury.
+            </p>
+            <p>
+              When bodies merge, the energy of the impact turns into heat, which isn’t simulated. The energy check keeps
+              account of it, so it still shows only the integrator’s error.
+            </p>
+          </details>
+        </section>
+      </aside>
+    </main>
+
+    <dialog id="help" aria-labelledby="help-title">
+      <div class="dialog-body">
+        <h2 id="help-title">How it works</h2>
+        <h3>Draw</h3>
+        <ol>
+          <li>
+            Pick <strong>Star</strong>, <strong>Planet</strong>, <strong>Moon</strong> or <strong>Probe</strong> below
+            the picture.
+          </li>
+          <li>Press where it should be and drag outwards to set its size. Bigger is heavier.</li>
+          <li>
+            Drag again (or move the mouse) to aim: the arrow is its speed and direction, and the dotted line is where it
+            will go. Let go, or click, to launch it.
+          </li>
+        </ol>
+        <p>
+          Tick <strong>Circular orbit</strong> to have the speed set for a circular orbit; then you only choose which
+          way round.
+        </p>
+        <h3>Look around</h3>
+        <p>
+          Drag empty space to pan; scroll or pinch to zoom. Select a body to see its orbit, double-click it to follow
+          it.
+        </p>
+        <h3>Keys</h3>
+        <dl class="keys">
+          <dt>Space</dt>
+          <dd>Play or pause</dd>
+          <dt>.</dt>
+          <dd>One step</dd>
+          <dt>+ / −</dt>
+          <dd>Faster, slower</dd>
+          <dt>S, 1–4</dt>
+          <dd>Select tool, star, planet, moon, probe</dd>
+          <dt>C</dt>
+          <dd>Circular orbit on or off</dd>
+          <dt>F</dt>
+          <dd>Follow the selected body</dd>
+          <dt>T</dt>
+          <dd>Trails on or off</dd>
+          <dt>0</dt>
+          <dd>Fit everything in view</dd>
+          <dt>Ctrl+Z</dt>
+          <dd>Undo</dd>
+          <dt>Delete</dt>
+          <dd>Delete the selected body</dd>
+          <dt>Esc</dt>
+          <dd>Cancel drawing, or deselect</dd>
+        </dl>
+        <h3>The physics</h3>
+        <p>
+          Every body pulls on every other with Newton’s law of gravitation. The equations are solved with IAS15, a
+          15th-order method that adapts its steps to keep errors below the precision of the computer’s arithmetic. The
+          <strong>energy error</strong> readout is the proof: gravity conserves energy exactly, so any change is
+          integration error.
+        </p>
+        <p>
+          The Solar System scene starts from NASA JPL’s DE421 ephemeris and stays within a few hundredths of an
+          arcsecond of it for 150 years.
+        </p>
+        <div class="row end"><button id="help-close" type="button" class="primary">Close</button></div>
+      </div>
+    </dialog>
+
+  </body>
+</html>
